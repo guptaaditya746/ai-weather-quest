@@ -13,12 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ai_weather_quest.baseline import ranked_score
 
 
-def read_station(path):
+def read_station(path, station='USW00094728'):
     daily = {}
     for line in path.read_text().splitlines():
         if line[17:21] != "TMAX":
             continue
-        if line[:11] != "USW00094728":
+        if line[:11] != station:
             raise ValueError("unexpected station")
         year, month = int(line[11:15]), int(line[15:17])
         for day in range(calendar.monthrange(year, month)[1]):

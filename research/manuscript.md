@@ -33,3 +33,9 @@ At one NOAA station, blending the nearest 24 years with climatology failed to be
 Reject this analogue feature for now. Check both tails on other stations with a newly reserved evaluation period before using it again.
 
 ![Paired study](../docs/figures/weekly.png)
+
+## Matching the gridded forecast windows
+
+A preselected 25% analogue blend with 24 neighbors showed little skill in a six-station weekly-high replay. At 19 days the change in ranked probability score versus climatology was -0.00076 [-0.00150, -0.00006] across 5 improving sites out of six. At 26 days the change in ranked probability score versus climatology was -0.00039 [-0.00115, +0.00035] across 4 improving sites out of six.
+
+Evaluate grid-cell means against a frozen initialization-time archive. Check whether the shorter-lead signal persists outside this station panel.
