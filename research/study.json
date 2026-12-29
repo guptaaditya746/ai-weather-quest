@@ -1,0 +1,15 @@
+{
+  "project": "ai-weather-quest",
+  "title": "Weekly calibration",
+  "parameter": "calibration window in years",
+  "grid": [
+    3,
+    5,
+    10
+  ],
+  "metric": "ranked probability score",
+  "direction": "min",
+  "group": "non-overlapping seasonal block",
+  "baseline": "seasonal climatology",
+  "candidate": "calibrated ensemble"
+}

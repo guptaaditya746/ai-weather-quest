@@ -1,5 +1,7 @@
 # AI Weather Quest
 
+[Research guide](research/README.md) · [Paper draft](research/manuscript.md) · [Remote runs](research/REMOTE.md)
+
 **Can a calibrated forecast beat seasonal frequencies several weeks ahead?**
 
 ECMWF uses five ordered categories for temperature, precipitation and sea-level pressure, and three for basin storm activity. The demo sums squared cumulative probability errors across category boundaries for a single location. Lower is better.
