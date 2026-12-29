@@ -99,11 +99,22 @@ So far the repo only scores weekly station temperatures. The real task is differ
 
 ## Tried: worked
 
-No benchmark runs yet. Record the idea, score change, uncertainty and run link here.
+### To-try idea 1 "Build the official task end to end": the pipeline works (December 2026)
+- ERA5 hindcast replay on the official 1.5° grid (121 x 240), WeatherBench 2 store, Thursday issues, both windows, all three variables. Not a live forecast, not a leaderboard rank.
+- Pipeline checks passed ([grid_check.json](../results/grid_check.json)): our thresholds, observed bins and weekly RPSS match the official AI-WQ package 3.37 (largest RPSS difference 8.9e-16); uniform 20% scores RPSS exactly 0; reference samples fall 20% per bin; a test shows that changing data after the issue date changes no forecast.
+- **Temperature beats climatology** on untouched years 2012-2021 ([grid_task.json](../results/grid_task.json)): the trend mix (25% trend-aware climatology + 75% uniform, weight picked on 2007-2011) scores RPSS +0.0178 [0.0140, 0.0218] at days 19-25 and +0.0178 [0.0140, 0.0218] at days 26-32. The 25% analogue mix also beats it: +0.0063 [0.0041, 0.0087] and +0.0057 [0.0037, 0.0078], but it is worse than the trend mix by -0.0115 [-0.0143, -0.0091] and -0.0121 [-0.0152, -0.0094] ([grid_pairs.json](../results/grid_pairs.json)).
+- Why: in 2012-2021 the real week fell in the top temperature quintile 27.7% of the time, not 20%. Both windows score the same, so the skill is the slow warming trend, not last week's weather. Next: idea 2 (correct a real dynamical forecast) must beat +0.0178 for temperature, not 0.
 
 ## Tried: did not work (and why)
 
-No failed experiments recorded. Include failures and inconclusive comparisons with the evidence and next decision.
+### To-try idea 1: references that did not beat climatology (eval years 2012-2021, period RPSS [95% year-block interval])
+- **Persistence, 100% on last week's quintile:** -0.7875 to -0.9600 in every variable and window. A one-hot forecast is punished hard when it is wrong.
+- **Persistence of last week's anomaly** (shift the 100 reference samples): -0.2307 to -0.4953. Week-old weather says almost nothing about weeks 3-4, and 100 shifted samples are far too sharp.
+- **Raw trend-aware climatology** (100% weight): tas -0.0170 [-0.0319, -0.0013], mslp -0.0675 [-0.0829, -0.0526], pr -0.2151 [-0.2228, -0.2074] at days 19-25 (days 26-32 almost the same). A per-cell trend from 20 years is noisy and overconfident. Mixing 25% of it with 20% fixed this for temperature only.
+- **Sea-level pressure:** nothing beat climatology. Trend mix -0.0018 [-0.0056, 0.0019] (days 19-25), -0.0019 [-0.0056, 0.0018] (days 26-32); analogue mix -0.0003 [-0.0019, 0.0014] and -0.0003 [-0.0018, 0.0016].
+- **Precipitation:** every reference was worse than climatology with the interval below 0. Trend mix -0.0092 [-0.0112, -0.0072] in both windows; analogue mix -0.0024 [-0.0027, -0.0021] and -0.0026 [-0.0028, -0.0024]. The trend mix is worst over dry land (Sahara, Arabia, Australia), see `docs/figures/grid_task_map.png`.
+- Caveat for the station study: on the grid, the 25% analogue mix only helps temperature, and the simpler trend mix beats it there. This supports (does not prove) the guess that a warming trend explains part of the old station gain.
+- Next decision: no more tuning of climatology variants on these years. Move to idea 2 with the trend mix as the bar to beat.
 
 ## Central Park historical replay
 

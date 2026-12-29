@@ -43,6 +43,27 @@ The New York check used days 22 and 29. The six-station check used the start of 
 
 [New York numbers](results/weekly.json) · [Six-station numbers](results/panel.json) · [Scripts](scripts/) · [How to rerun](docs/experiment-log.md)
 
+## The real task: global 1.5° grid (new)
+
+The competition scores weekly-mean quintile probabilities on a global 1.5° grid (121 x 240 cells) for 2 m temperature, sea-level pressure and precipitation, with the official RPSS rules. This replay uses ERA5 from the public WeatherBench 2 store, every Thursday 2007-2021, both windows (days 19-25 and 26-32). Our thresholds and scores match the official AI-WQ package functions on 4 real weeks (largest RPSS difference 8.9e-16).
+
+One choice (the trend weight: 25%, 50% or 75%) was made on 2007-2011. 2012-2021 (522 Thursdays) was scored once. Period RPSS on 2012-2021, above 0 beats climatology, [95% interval over whole years]:
+
+| Variable | Trend mix (25% trend) | 25% analogue mix |
+|---|--:|--:|
+| 2 m temperature, days 19-25 | **+0.0178** [+0.0140, +0.0218] | +0.0063 [+0.0041, +0.0087] |
+| 2 m temperature, days 26-32 | **+0.0178** | +0.0057 [+0.0037, +0.0078] |
+| Sea-level pressure, days 19-25 | -0.0018 [-0.0056, +0.0019] | -0.0003 |
+| Precipitation, days 19-25 | -0.0092 | -0.0024 |
+
+- **Temperature skill comes from warming.** Both windows score the same, and the warmest fifth happened 27.7% of the time instead of 20%.
+- **Pressure and rain: nothing beats climatology.** Persistence forecasts lose badly everywhere (-0.23 to -0.96).
+- **Limits:** a hindcast, not a live forecast. ERA5 regridded by WeatherBench 2, not the official observation files and land mask. Only 10 year-blocks, so intervals are rough. A 50% trend would have scored higher for temperature on 2012-2021 (+0.0209), but it was not the pre-chosen weight and it was worse for pressure and rain.
+
+![Grid task result](docs/figures/grid_task.png)
+
+[Numbers](results/grid_task.json) · [Paired differences](results/grid_pairs.json) · [Check against the official package](results/grid_check.json) · [Details](docs/findings.md)
+
 ## What this teaches
 
 - **Climatology is a strong baseline** this far ahead, and skill there is tiny.
@@ -51,7 +72,8 @@ The New York check used days 22 and 29. The six-station check used the start of 
 
 ## Open work
 
-- Score gridded cell means against a frozen archive with the ECMWF evaluator.
+- Gridded scoring is done (see above) against WeatherBench 2's ERA5. **Question for the owner:** register with AI Weather Quest to get the official observations and land mask, to re-score against them?
+- **Question for the owner:** submit forecasts? `scripts/grid_submission.py` writes the official file layout (placeholder team IDs) and passes the package's offline checks. Nothing has been submitted.
 - Check whether the days 19-25 gain holds outside these six stations, on a newly reserved period.
 
 ## Try it

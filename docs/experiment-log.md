@@ -15,3 +15,29 @@ The single-station study used days 22 and 29. [ECMWF specifies](https://aiweathe
 ## Allocation closeout
 
 The research step closed when the five-hour Codex allowance reached the reserved 5%. Slurm still had time available. One existing allocation served all eight studies. The work stopped before additional training.
+
+## The real task on the ERA5 grid (To-try idea 1, December 2026)
+
+ERA5 reanalysis replay (hindcast), not a live forecast. CPU only, 1-2 threads.
+
+**Data.** Public WeatherBench 2 store, anonymous HTTPS:
+`https://storage.googleapis.com/weatherbench2/datasets/era5/1959-2023_01_10-6h-240x121_equiangular_with_poles_conservative.zarr`
+Variables `2m_temperature`, `mean_sea_level_pressure` (daily mean of 00/06/12/18 UTC) and `total_precipitation_24hr` (the 24 h sum valid at 00 UTC next day = that day's total; checked equal to four 6 h sums within 1.5e-5 mm), plus `land_sea_mask`. Days 1986-11-01 to 2022-02-20. 12.8 GB downloaded in 994 s, stored as 4.2 GB of float32 arrays outside the repo. SHA-256 of every array is in `results/grid_task.json`.
+
+**Rules used** (checked against the AI-WQ package 3.37 source and the ECMWF rules and evaluation pages): Thursday issue; windows = issue + 18 ... + 24 days and + 25 ... + 31 days (Monday to Sunday); thresholds from the 20 years before the target week, offsets -4, -2, 0, +2, +4 days (100 weekly samples, linear quantiles); observed bin as in `conditional_obs_probs`; land fraction >= 0.5 for temperature and rain; cos(latitude) weights; period RPSS = 1 - pooled weighted RPS of the forecast / pooled weighted RPS of uniform 20%.
+
+**Split.** Issue years 2007-2011 for the one choice (trend weight 25%, 50% or 75%; 25% won with mean dev RPSS +0.0032). Issue years 2012-2021 (522 Thursdays) untouched until the final run. 95% intervals: 10,000 resamples of whole issue years, seed 42.
+
+**Commands** (own venv with `AI-WQ-package==3.37`, `zarr<3`, numcodecs, xarray):
+```bash
+python scripts/grid_fetch.py --out DATA --start 1986-11-01 --end 2022-02-20 --workers 16   # 994 s
+python scripts/grid_check.py DATA      # package cross-check -> results/grid_check.json
+python scripts/grid_task.py DATA       # 2487 s, 1 thread -> results/grid_task.json, grid_task_maps.json
+python scripts/grid_pairs.py           # analogue mix vs trend mix -> results/grid_pairs.json
+python scripts/plot_grid_task.py       # docs/figures/grid_task*.png
+python scripts/grid_submission.py DATA example.nc   # format check only, nothing is sent
+```
+
+**Results.** See [findings](findings.md). Temperature: trend mix +0.0178 [0.0140, 0.0218] in both windows, analogue mix +0.0063 / +0.0057; both beat climatology. Pressure and rain: no reference beat climatology.
+
+**Failures and fixes on the way.** The first dev check (2007, temperature, days 19-25) showed the raw trend forecast at -0.037, i.e. overconfident. Before any eval year was scored, three fixed mixes with 20% (25/50/75% trend) were added, and the weight was picked on 2007-2011 only. The official `AI_WQ_create_empty_dataarray` contacts the ECMWF server for team IDs, so the submission writer rebuilds the same layout offline with placeholder IDs.
