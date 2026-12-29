@@ -2,25 +2,100 @@
 
 ## To try
 
-Start with the [reference run](PLAN.md). Freeze the comparison before tuning and use paired measurements on held-out examples.
+So far the repo only scores weekly station temperatures. The real task is different: every Thursday, give quintile probabilities for weekly temperature, pressure and rainfall on a global 1.5° grid, for days 19–25 and 26–32 ([submission rules](https://aiweatherquest.ecmwf.int/submitting-forecasts/)). The score is RPSS against climatology, area weighted; 0 means "no better than 20% everywhere" ([evaluation system](https://aiweatherquest.ecmwf.int/evaluation-system/)). Ideas 1 and 2 build that task first. A rule for all ideas: split by time, never by grid cell, and resample whole initialisation dates (in blocks) for intervals. A score on past dates is a hindcast, not a leaderboard rank. **Owner step:** the package's training data and observations need a password that comes with registration ([training data docs](https://ecmwf-ai-weather-quest.readthedocs.io/en/latest/training_data.html), [evaluation docs](https://ecmwf-ai-weather-quest.readthedocs.io/en/latest/forecast_evaluation.html), [terms](https://aiweatherquest.ecmwf.int/terms-of-ai-weather-quest/)). The agent can start without it.
 
-### 1. Calibrate ensemble probabilities
+### 1. Build the official task end to end (size: large, CPU, 8–10 hours)
+**Why:** The repo's numbers are station proxies with 30-year thresholds. The competition uses gridded weekly fields, 20-year thresholds with ±4 days (100 samples), and masks. Without this, no other result can be compared with anyone.
+**Plan:**
+1. Get ERA5 weekly fields on 1.5°. Without a password, use the WeatherBench 2 store (240×121, ends January 2023). Read only the three surface variables. Note that rainfall needs weekly sums.
+2. Build the quintile thresholds as the rules say. Test them for future leakage.
+3. Score with the official package functions (`work_out_RPSS`). Check that 20% everywhere gives exactly 0.
+   1. Apply the land mask for temperature and rainfall, and remove very dry points for rainfall.
+4. Run three references for both windows: uniform, persistence of the last week, and trend-aware climatology.
+   1. Trend-aware climatology also tests the repo's station result. A warming trend makes the top quintile more likely than 20%, so it may explain part of the −0.0008 gain (this is my guess, not tested).
+   2. Port the 25% analogue mix to the grid as one more reference.
+5. Write a script that turns probabilities into the official submission array. Submit only after the owner registers and agrees.
+**Decision:** The pipeline passes if uniform scores 0.000 and thresholds give about 20% per bin inside their own reference years. A reference "beats climatology" if period RPSS is above 0 with a 95% block-bootstrap interval above 0, for each variable and window, on years not used for tuning. No seeds needed (no random training).
+**Chart:** World map of RPSS for trend-aware climatology, week 3 and week 4 side by side.
+**Interview angle:** Proper scoring rules, skill scores and leakage in time series.
+**Sources:** [rules](https://aiweatherquest.ecmwf.int/submitting-forecasts/), [evaluation](https://aiweatherquest.ecmwf.int/evaluation-system/), [package](https://pypi.org/project/AI-WQ-package/), [evaluation functions](https://ecmwf-ai-weather-quest.readthedocs.io/en/latest/forecast_evaluation.html), [WeatherBench 2 data](https://weatherbench2.readthedocs.io/en/latest/data-guide.html)
 
-Fit an ordinal calibration model on rolling hindcasts per lead and variable. Compare raw frequencies and seasonal climatology on later years.
+### 2. Correct the bias of a real dynamical forecast (size: large, CPU, 10 hours plus download)
+**Why:** Looking only at the past gave almost no skill. The strongest published results correct a physics ensemble instead. The MicroDuet entry (post-processing of ECMWF forecasts) ranked first in the first two periods.
+**Plan:**
+1. Pick an open forecast. First choice to check: Planette's IFS reforecasts (1.5°, 2006–2025, 10 members, 46 days). Second: NOAA GEFSv12 reforecasts (2000–2019, weekly 11-member runs to 35 days). Confirm the variables and start dates first. They may not be Thursdays.
+2. Measure the size of one start date before downloading more. Set a cap (for example 50 GB).
+3. Turn members into quintile probabilities. Use model thresholds from the model's own past years.
+4. Add two corrections from the PBC paper, then average them:
+   1. Mean probability bias by season window.
+   2. Regression on the forecast, recent observations and climatology.
+   3. Make the cumulative probabilities valid (isotonic projection).
+   4. This includes the old "calibrate ensemble probabilities" idea (reliability curves in both tails).
+5. For live use, check the dynamical.org GEFS 35-day archive (from October 2020, 31 members). Its model data differ in resolution from the reforecasts, so test that mismatch.
+**Decision:** Corrected minus raw RPSS, and corrected minus climatology, on held-out later years, paired by start date, 95% block bootstrap. Success needs both above 0 for at least temperature at days 19–25. Report every variable and window, also the failures.
+**Chart:** Bars of RPSS per variable and window: raw, correction 1, correction 2, average.
+**Interview angle:** Bias correction and probability calibration (stacking a simple model on a strong one).
+**Sources:** [PBC paper](https://arxiv.org/html/2604.16238), [ECMWF blog on winners](https://www.ecmwf.int/en/about/media-centre/science-blog/2026/ai-weather-quest-2026), [Planette reforecasts](https://registry.opendata.aws/ifs-s2s-forecast-data/), [GEFS reforecasts](https://registry.opendata.aws/noaa-gefs-reforecast/), [GEFS description](https://noaa-gefs-retrospective.s3.amazonaws.com/Description_of_reforecast_data.pdf), [dynamical GEFS](https://dynamical-org.pages.dev/catalog/noaa-gefs-forecast-35-day)
 
-**Decision.** Keep it if paired weekly skill improves and reliability curves improve in both tails.
+### 3. Neural post-processing on the A100 (size: large, GPU, 10 hours)
+**Why:** Idea 2 corrects each grid point almost alone. A U-Net can also use spatial patterns. In the 2020 S2S challenge data, U-Nets beat calibrated ECMWF at weeks 3–4 (global temperature RPSS 0.069 against 0.045; this is a different, tercile task).
+**Plan:**
+1. Inputs: ensemble mean and spread, threshold distances, month, latitude, land mask. Outputs: five probabilities per cell.
+2. Train with the RPS loss, weighted by latitude and mask. Split by year: train, validation, test.
+3. Start from the idea 2 output and learn only the residual.
+   1. Ablations: no spread; no spatial context (1×1 convolutions); separate or shared model for the two windows.
+   2. Stop early on validation years. Few samples mean overfitting is the main danger.
+**Decision:** U-Net minus idea 2 RPSS on test years, paired by start date, 3 seeds. The mean gain must be above 0, the block-bootstrap interval above 0, and larger than the seed spread.
+**Chart:** Reliability diagram for the top and bottom quintile: idea 2 against U-Net.
+**Interview angle:** Custom losses, small-data overfitting, why a residual design helps.
+**Sources:** [post-processing CNN study](https://arxiv.org/html/2306.15956), [PBC paper](https://arxiv.org/html/2604.16238)
 
-### 2. Learn weather-regime neighbours
+### 4. Weekly live forecast and comparison with real entries (size: medium, CPU, 6 hours)
+**Why:** A hindcast is easy to over-tune. A forecast made before the answer exists is the honest test. Submitted forecasts become public after the window closes, so the repo can score itself next to real teams on the same dates.
+**Plan:**
+1. Make one command per Thursday: fetch inputs, forecast, check, save with a timestamp and hash. Submissions close on day 4.
+2. Fetch public entries from the ECMWF data portal (it lists a shared public account; read its README and licence first).
+3. Score own and public forecasts with the same code on the same dates.
+   1. Recent observations need the password. Without it, choose another ERA5 source and check how late it arrives (unsure).
+4. With registration, submit for real. Freeze the model during a 13-week period. Ranking over a period needs every week.
+**Decision:** At least 4 live weeks with all files saved before the valid week. Report RPSS against climatology and rank among public entries. Four weeks is too few for a claim, so say that.
+**Chart:** Weekly RPSS over time: own model, climatology (0), and the spread of public teams.
+**Interview angle:** Offline against online evaluation, and model monitoring.
+**Sources:** [data portal](https://data.ecmwf.int/ai-weatherquest/), [leaderboards](https://aiweatherquest.ecmwf.int/leaderboards/), [terms](https://aiweatherquest.ecmwf.int/terms-of-ai-weather-quest/)
 
-Retrieve analogues from past circulation maps using a compact encoder. Compare with calendar neighbours and remove the encoder in an ablation.
+### 5. Where and when is week 3–4 skill possible? (size: medium, CPU, 6 hours)
+**Why:** A global average hides places with real signal. The repo saw different station results. This also reuses the old weather-regime analogue idea on gridded data.
+**Plan:**
+1. Split RPSS by region, season, and start state (ENSO and MJO phase).
+2. Retrieve analogues from large pressure patterns (principal components first, a small encoder only if that works).
+3. Test "forecast only when confident": mix towards 20% where past skill was low. Learn the mix weights on training years only.
+**Decision:** The confidence mix must beat the unmixed forecast from idea 2 on test years (paired by date, block bootstrap). Correct for the many regions: only trust patterns that appear in two separate test periods.
+**Chart:** Heatmap of skill by region and MJO phase.
+**Interview angle:** Slicing metrics, multiple comparisons, knowing when a model should abstain.
+**Sources:** [evaluation](https://aiweatherquest.ecmwf.int/evaluation-system/), [MJO data docs](https://ecmwf-ai-weather-quest.readthedocs.io/en/latest/training_data.html)
 
-**Decision.** Require lower ranked probability score on held-out years and regions, including rare regimes.
+### 6. Small data-driven model from ERA5 only (size: large, GPU, 10 hours)
+**Why:** It tests how far pure learning from the past can go, after the analogue failure. Big models need much more compute: AIFS-SUBS pre-training used 16 A100s for about 4 days.
+**Plan:**
+1. Inputs: recent weekly anomaly fields. Output: quintile probabilities for days 19–25 and 26–32 directly, no step-by-step rollout.
+2. Train on early years with the RPS loss, with a compact U-Net or vision transformer.
+   1. Compare with linear regression on principal components.
+   2. Blend with idea 2 and check if the blend adds anything.
+**Decision:** RPSS against trend-aware climatology on test years, 3 seeds, block bootstrap. "Worked" only if the interval is above 0. A clear negative result is also a result.
+**Chart:** RPSS against number of training years.
+**Interview angle:** Data limits, baselines, direct against autoregressive forecasting.
+**Sources:** [AIFS-SUBS](https://arxiv.org/html/2607.05100v1), [S2S-JEPA](https://arxiv.org/abs/2610.03106), [WeatherBench 2 data](https://weatherbench2.readthedocs.io/en/latest/data-guide.html)
 
-### 3. Pool tropical storm evidence
-
-Fit a basin-aware count model with shared seasonal effects and convert its forecasts to tercile probabilities. Compare with basin-only models.
-
-**Decision.** Measure skill and high-activity reliability on complete unseen storm seasons. Retain pooling only if both improve.
+### 7. Tropical storm days with pooled basins (size: medium, CPU, 5 hours)
+**Why:** This is the old idea 3 and it is not tried yet. It is a separate target with few samples. In December–February the scored basins are the South-West and South-East Indian Ocean.
+**Plan:**
+1. Get weekly storm days per basin (package data from 1979, needs the password; IBTrACS is the source).
+2. Fit a count model with shared season effects and basin effects, then make tercile probabilities.
+   1. Add MJO phase as a predictor, and remove it in an ablation.
+**Decision:** Pooled minus basin-only skill on complete unseen seasons, resampling seasons. Keep pooling only if skill and high-activity reliability both improve.
+**Chart:** Predicted against observed frequency of the "upper tercile" per basin.
+**Interview angle:** Partial pooling and count models.
+**Sources:** [rules](https://aiweatherquest.ecmwf.int/submitting-forecasts/), [training data docs](https://ecmwf-ai-weather-quest.readthedocs.io/en/latest/training_data.html)
 
 ## Tried: worked
 
