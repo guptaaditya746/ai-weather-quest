@@ -1,0 +1,31 @@
+# Ideas log (AI Weather Quest)
+
+## To try
+
+Start with the [reference run](PLAN.md). Freeze the comparison before tuning and use paired measurements on held-out examples.
+
+### 1. Calibrate ensemble probabilities
+
+Fit an ordinal calibration model on rolling hindcasts per lead and variable. Compare raw frequencies and seasonal climatology on later years.
+
+**Decision.** Keep it if paired weekly skill improves and reliability curves improve in both tails.
+
+### 2. Learn weather-regime neighbours
+
+Retrieve analogues from past circulation maps using a compact encoder. Compare with calendar neighbours and remove the encoder in an ablation.
+
+**Decision.** Require lower ranked probability score on held-out years and regions, including rare regimes.
+
+### 3. Pool tropical storm evidence
+
+Fit a basin-aware count model with shared seasonal effects and convert its forecasts to tercile probabilities. Compare with basin-only models.
+
+**Decision.** Measure skill and high-activity reliability on complete unseen storm seasons. Retain pooling only if both improve.
+
+## Tried: worked
+
+No benchmark runs yet. Record the idea, score change, uncertainty and run link here.
+
+## Tried: did not work (and why)
+
+No failed experiments recorded. Include failures and inconclusive comparisons with the evidence and next decision.
