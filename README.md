@@ -2,35 +2,65 @@
 
 [Research guide](research/README.md) · [Paper draft](research/manuscript.md) · [Remote runs](research/REMOTE.md)
 
-**Can a calibrated forecast beat seasonal frequencies several weeks ahead?**
+**Question.** Three to four weeks ahead, can a forecast beat plain climatology (the long-run odds for that time of year)?
 
-ECMWF uses five ordered categories for temperature, precipitation and sea-level pressure, and three for basin storm activity. The demo sums squared cumulative probability errors across category boundaries for a single location. Lower is better.
+**Answer so far.** Not by much. I tested an **analogue** forecast: from the previous 30 years, take the 24 whose recent weather looked most like now, see what happened next, and mix that with climatology. Alone it was worse than climatology. A 25% mix was **a hair better at days 19-25** on six US stations (-0.0008 in RPS, 5 of 6 stations better), with an interval just below zero. At days 26-32 the gain was not clear.
 
-**Status** · CPU demonstration with synthetic inputs. Official evaluation pending.
+![Change in score versus climatology per station](docs/figures/panel.png)
 
-## Quick start
+> **Read this first.** These are station proxies, not the ECMWF task. I used NOAA daily highs at single weather stations, not the gridded fields the competition scores. The New York years had already been studied before the six-station check, so that check is not fully fresh. The score is the ranked probability score (RPS) summed over the four category boundaries, so an even 20% guess scores about 0.8, and changes of 0.001 are small.
 
-Use Python 3.11 or newer from the repository root. The demo and tests use the standard library.
+## How it works
 
-```bash
-python scripts/demo.py
-python -m unittest discover -s tests -v
+```mermaid
+flowchart LR
+    A["NOAA daily highs"] --> B["Weekly mean high"]
+    B --> C["Five categories<br/>from the prior 30 years"]
+    C --> D["24 most similar<br/>past years (analogues)"]
+    D --> E["Mix: 25% analogues<br/>+ 75% climatology"]
+    E --> F["RPS vs climatology"]
+    F --> G["95% interval from<br/>resampling whole years"]
 ```
 
-The demo prints JSON. The [saved example](results/demo.json) is reproducible without a GPU or a dataset download.
+Settings (24 analogues, 25% mix) were chosen on 1991-2005 and tested on 2006-2025.
 
-## First experiment
+## Results
 
-Archive weekly inputs with issue timestamps and verify units, missing cells and grid alignment. Rebuild historical thresholds using only the permitted reference period.
+Lower RPS is better. The last column is mix minus climatology, so negative means the mix is better. Bold: the only interval that stays below zero.
 
-[Run plan](docs/PLAN.md) · [Ideas log](docs/ideas-log.md) · [Learning notes](NOTES.md) · [Results](results/README.md)
+| Data | Lead | Climatology | Analogues alone | 25% mix | Mix minus climatology [95%] |
+|---|---|--:|--:|--:|--:|
+| New York (Central Park) | day 22 | 0.7976 | 0.8045 | 0.7980 | +0.0004 [-0.0012, +0.0018] |
+| New York (Central Park) | day 29 | 0.7976 | 0.8043 | 0.7980 | +0.0004 [-0.0008, +0.0015] |
+| Six US stations | days 19-25 | 0.8271 | 0.8298 | 0.8263 | **-0.0008** [-0.0015, -0.0001] |
+| Six US stations | days 26-32 | 0.8270 | 0.8309 | 0.8266 | -0.0004 [-0.0012, +0.0004] |
 
-[Project page](https://aiweatherquest.ecmwf.int/) · [Technical reference](https://aiweatherquest.ecmwf.int/submitting-forecasts/)
+The New York check used days 22 and 29. The six-station check used the start of the two ECMWF windows (days 19 and 26). Stations: New York Central Park, Los Angeles, Seattle-Tacoma, Chicago O'Hare, Houston and Miami airports.
 
-## Central Park historical replay
+![New York result](docs/figures/weekly.png)
 
-At one NOAA station, blending the nearest 24 years with climatology failed to beat uniform quintile probabilities. At 22 days, raw, blended and climatology RPS were 0.80448, 0.79804 and 0.79765. The paired annual 95% interval for blended minus climatology was [-0.00120, 0.00179]. At 29 days, raw, blended and climatology RPS were 0.80434, 0.79800 and 0.79765. The paired annual 95% interval for blended minus climatology was [-0.00077, 0.00153]. [Measurements](results/weekly.json) · [Run instructions](docs/experiment-log.md) · [Cluster guide](docs/slurm-guide.md)
+[New York numbers](results/weekly.json) · [Six-station numbers](results/panel.json) · [Scripts](scripts/) · [How to rerun](docs/experiment-log.md)
 
-## Matching the gridded forecast windows
+## What this teaches
 
-A preselected 25% analogue blend with 24 neighbors showed little skill in a six-station weekly-high replay. At 19 days the change in ranked probability score versus climatology was -0.00076 [-0.00150, -0.00006] across 5 improving sites out of six. At 26 days the change in ranked probability score versus climatology was -0.00039 [-0.00115, +0.00035] across 4 improving sites out of six. [Measurements](results/panel.json) · [Run instructions](docs/experiment-log.md) · [Cluster guide](docs/slurm-guide.md)
+- **Climatology is a strong baseline** this far ahead, and skill there is tiny.
+- **Mixing down helps, but only a little.** The analogue forecast alone was worse than climatology. A 25% mix was less bad, with a small gain only at days 19-25 on six stations. In New York the mix was still slightly worse.
+- **Resample whole years.** Weeks within a year are related, so block resampling gives honest intervals.
+
+## Open work
+
+- Score gridded cell means against a frozen archive with the ECMWF evaluator.
+- Check whether the days 19-25 gain holds outside these six stations, on a newly reserved period.
+
+## Try it
+
+```bash
+python -m unittest discover -s tests -v   # standard library only
+python scripts/demo.py                    # tiny made-up example, prints JSON
+```
+
+Redraw the new chart from the saved results (needs matplotlib): `python scripts/plot_panel.py`
+
+[Run plan](docs/PLAN.md) · [Ideas log](docs/ideas-log.md) · [Experiment log](docs/experiment-log.md) · [Findings](docs/findings.md) · [Next steps](docs/next-steps.md) · [Learning notes](NOTES.md) · [Cluster guide](docs/slurm-guide.md)
+
+[Project page](https://aiweatherquest.ecmwf.int/) · [Submission rules](https://aiweatherquest.ecmwf.int/submitting-forecasts/) · [Sources](NOTICE.md)

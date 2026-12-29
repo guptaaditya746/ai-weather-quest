@@ -1,6 +1,12 @@
 # Results
 
-[demo.json](demo.json) contains synthetic CPU diagnostics. Official benchmark results are pending.
+| File | What it holds |
+|---|---|
+| [weekly.json](weekly.json) | New York Central Park replay: climatology, analogues and the 25% mix at days 22 and 29, with year-block intervals. |
+| [panel.json](panel.json) | Six-station check at days 19 and 26: per-station change and the joint interval. |
+| [demo.json](demo.json) | Output of the tiny made-up CPU demo. CI checks it still matches. |
+
+None of these is an official competition score. The main [README](../README.md) explains each result and its limits.
 
 ## Run record
 
