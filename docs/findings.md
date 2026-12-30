@@ -55,3 +55,45 @@ Bold = beats climatology by the decision rule (RPSS above 0 and the 95% interval
 - Persistence uses the 7 days just before the issue date. In real time ERA5 arrives a few days late, so this is slightly kind to persistence (which lost anyway).
 - 10 resampling blocks (years) is a small number; the intervals are rough.
 - Submission: `scripts/grid_submission.py` writes the official array layout and passes the package's offline checks, but nothing was submitted (that needs the owner's registration and consent).
+
+## The same task with the official data (30 December 2026)
+
+**What this is.** After registration, the official package downloaded the competition's own data: ERA5 training files, the land-sea mask, weekly observations and the official quintile thresholds. Two tests: (1) the 2012-2021 replay again, same code and settings, only the data and mask swapped; (2) the real competition weeks, issues 14 August 2025 to 26 November 2026, scored with the official observations and the package's own scoring. Part 2 is still not a submission and not a leaderboard rank: the forecasts were made now, for past weeks, with only data up to each Day 1. Nothing was submitted.
+
+```mermaid
+flowchart LR
+    A["Official package<br/>(registration password)"] --> B["Training files 1986-2026,<br/>mask, observations,<br/>quintile files"]
+    B --> C["Day 1 cut-off check<br/>(inputs end by Thursday 00 UTC)"]
+    C --> D["Same references<br/>(trend mix, analogue mix, ...)"]
+    D --> E["Official scoring<br/>work_out_RPSS"]
+    E --> F["2012-2021 replay<br/>vs WeatherBench 2"]
+    E --> G["Competition weeks<br/>2025-2026"]
+```
+
+**Checks.** Our thresholds equal the official quintile files (relative difference 2.2e-16). Our scores equal `work_out_RPSS` on 82 weeks per variable (largest difference 5.6e-16). The two land masks differ in 269 of about 9,840 land cells. Temperature fields differ by 0.96 K RMS, pressure by 22 Pa, rain by 9.0 mm per week (anomaly correlation 0.945). A one-day shift between the sources was tested and ruled out, so the rain difference is most likely different processing (my guess: regridding), not a date error.
+
+**Results** (period RPSS, above 0 beats climatology, [95% interval]; [official_obs.json](../results/official_obs.json)):
+
+| Variable, window | Trend mix: WeatherBench 2, 2012-2021 | Trend mix: official, 2012-2021 | Trend mix: competition weeks | Analogue mix: official, 2012-2021 | Analogue mix: competition weeks |
+|---|--:|--:|--:|--:|--:|
+| Temperature, days 19-25 | +0.0178 | **+0.0170** [0.0134, 0.0209] | **+0.0236** [0.0134, 0.0337] | **+0.0060** [0.0039, 0.0082] | **+0.0074** [0.0038, 0.0122] |
+| Temperature, days 26-32 | +0.0178 | **+0.0170** [0.0134, 0.0208] | **+0.0236** [0.0132, 0.0337] | **+0.0054** [0.0036, 0.0073] | **+0.0059** [0.0023, 0.0105] |
+| Pressure, days 19-25 | -0.0018 | -0.0018 [-0.0056, 0.0019] | +0.0025 [-0.0082, 0.0124] | -0.0003 [-0.0019, 0.0014] | +0.0026 [-0.0026, 0.0080] |
+| Pressure, days 26-32 | -0.0019 | -0.0019 [-0.0056, 0.0017] | +0.0023 [-0.0084, 0.0123] | -0.0003 [-0.0018, 0.0016] | +0.0038 [-0.0018, 0.0097] |
+| Rain, days 19-25 | -0.0092 | -0.0112 [-0.0127, -0.0095] | -0.0105 [-0.0140, -0.0073] | +0.0140 [0.0138, 0.0143] * | +0.0147 [0.0126, 0.0167] * |
+| Rain, days 26-32 | -0.0092 | -0.0112 [-0.0126, -0.0095] | -0.0106 [-0.0139, -0.0073] | +0.0139 [0.0137, 0.0141] * | +0.0149 [0.0131, 0.0167] * |
+
+Bold = beats climatology by the decision rule. Competition weeks: 68 issues (67 for days 26-32) for the trend mix, 56 issues (to 3 September 2026) for the analogue mix, because the training files end on 31 August 2026. * = not weather skill, see below.
+
+![Three data sources, same references](figures/official_obs.png)
+
+**What it means, in plain words**
+- **The temperature result survives the official data.** On 2012-2021 the trend mix drops by only 0.0008 [-0.0010, -0.0006], and it also beats climatology on the newer competition weeks (+0.0236), which no choice ever saw.
+- **Pressure: still no skill.** The numbers barely move (difference under 0.0001), and on the competition weeks the intervals cross 0.
+- **Rain: a scoring trap.** With the official data the analogue mix jumps from -0.0024 to +0.0140 and beats climatology in 56 of 56 competition weeks. That is too good to be skill. The official weekly rain has exact zeros. In dry cells several thresholds are then 0 (on one date: 1269 cells with the lowest threshold 0, 349 cells with all four equal, which the official rule removes). A zero week then always falls into the same bin, so the 100 reference weeks land 17.3% / 19.6% / 20.8% / 22.2% / 20.1% in the bins, not 20% each. Any forecast built from those weeks copies this and beats a flat 20% for free. The trend mix moves the weeks off zero, so it loses this gain (-0.0112).
+- **Persistence still loses badly** on the competition weeks: -0.7720 to -0.9211 (hard) and -0.2235 to -0.5603 (anomaly).
+
+**Honest limits**
+- The competition weeks are 15 months only. Weeks are related, so the intervals resample blocks of 4 weeks; they are still rough.
+- The training files end on 31 August 2026, so analogues and persistence miss the last 12 issues.
+- The tie explanation for rain is supported by the bin shares, but a "tie-aware climatology" was not scored on its own yet.

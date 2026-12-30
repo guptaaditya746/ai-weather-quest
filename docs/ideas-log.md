@@ -105,6 +105,11 @@ So far the repo only scores weekly station temperatures. The real task is differ
 - **Temperature beats climatology** on untouched years 2012-2021 ([grid_task.json](../results/grid_task.json)): the trend mix (25% trend-aware climatology + 75% uniform, weight picked on 2007-2011) scores RPSS +0.0178 [0.0140, 0.0218] at days 19-25 and +0.0178 [0.0140, 0.0218] at days 26-32. The 25% analogue mix also beats it: +0.0063 [0.0041, 0.0087] and +0.0057 [0.0037, 0.0078], but it is worse than the trend mix by -0.0115 [-0.0143, -0.0091] and -0.0121 [-0.0152, -0.0094] ([grid_pairs.json](../results/grid_pairs.json)).
 - Why: in 2012-2021 the real week fell in the top temperature quintile 27.7% of the time, not 20%. Both windows score the same, so the skill is the slow warming trend, not last week's weather. Next: idea 2 (correct a real dynamical forecast) must beat +0.0178 for temperature, not 0.
 
+### To-try idea 1 owner step (official data) and the Day 1 rule: done (30 December 2026)
+- Official training data, mask, weekly observations and quintile files downloaded with the package ([official_obs.json](../results/official_obs.json)). Our thresholds equal the official ones (2.2e-16); our scores equal `work_out_RPSS` (5.6e-16).
+- **Temperature result holds** on official data, 2012-2021: trend mix +0.0170 [0.0134, 0.0209] (days 19-25) and +0.0170 [0.0134, 0.0208] (days 26-32), 0.0008 below the WeatherBench 2 numbers. On the real competition weeks (issues 2025-08-14 to 2026-11-26, official observations): +0.0236 [0.0134, 0.0337] and +0.0236 [0.0132, 0.0337].
+- The Day 1 cut-off rule is now code: `scripts/cutoff.py` `check_cutoff`, called in `grid_task.forecast_one`, with tests.
+
 ## Tried: did not work (and why)
 
 ### To-try idea 1: references that did not beat climatology (eval years 2012-2021, period RPSS [95% year-block interval])
@@ -115,6 +120,11 @@ So far the repo only scores weekly station temperatures. The real task is differ
 - **Precipitation:** every reference was worse than climatology with the interval below 0. Trend mix -0.0092 [-0.0112, -0.0072] in both windows; analogue mix -0.0024 [-0.0027, -0.0021] and -0.0026 [-0.0028, -0.0024]. The trend mix is worst over dry land (Sahara, Arabia, Australia), see `docs/figures/grid_task_map.png`.
 - Caveat for the station study: on the grid, the 25% analogue mix only helps temperature, and the simpler trend mix beats it there. This supports (does not prove) the guess that a warming trend explains part of the old station gain.
 - Next decision: no more tuning of climatology variants on these years. Move to idea 2 with the trend mix as the bar to beat.
+
+### To-try idea 1 with official data: what still fails, and a scoring trap in rain (30 December 2026)
+- **Pressure:** still nothing beats climatology. 2012-2021 trend mix -0.0018 [-0.0056, 0.0019]; competition weeks +0.0025 [-0.0082, 0.0124] (interval crosses 0).
+- **Rain, trend mix:** worse than climatology, -0.0112 [-0.0127, -0.0095] (2012-2021) and -0.0105 [-0.0140, -0.0073] (competition weeks).
+- **Rain, analogue mix "wins" for the wrong reason:** +0.0140 [0.0138, 0.0143] on official data versus -0.0024 on WeatherBench 2, and better than climatology in 56 of 56 competition weeks. The official weekly rain has exact zeros, so in dry cells several thresholds are 0, and ties fall into one bin (the 100 reference samples land 17.3% / 19.6% / 20.8% / 22.2% / 20.1% in the five bins, not 20% each). Any forecast built from those samples learns this and beats a flat 20%. That is a property of the scoring, not weather skill. Next: score a "tie-aware climatology" (bin shares of the 100 reference samples) on its own; it is probably the true bar for rain.
 
 ## Central Park historical replay
 

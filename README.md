@@ -64,6 +64,24 @@ One choice (the trend weight: 25%, 50% or 75%) was made on 2007-2011. 2012-2021 
 
 [Numbers](results/grid_task.json) · [Paired differences](results/grid_pairs.json) · [Check against the official package](results/grid_check.json) · [Details](docs/findings.md)
 
+## Rescored with the official data (new)
+
+After registration, the official package gave the competition's own data: training files, land mask, weekly observations and quintile thresholds. Our thresholds and scores match the official ones (differences below 1e-15). Every forecast input is checked against the **Day 1 rule** (data up to Thursday 00 UTC only) in code: `scripts/cutoff.py`.
+
+| Trend mix (25% trend) | WeatherBench 2, 2012-2021 | Official, 2012-2021 | Competition weeks, Aug 2025 - Nov 2026 |
+|---|--:|--:|--:|
+| Temperature, days 19-25 | +0.0178 | **+0.0170** [+0.0134, +0.0209] | **+0.0236** [+0.0134, +0.0337] |
+| Pressure, days 19-25 | -0.0018 | -0.0018 | +0.0025 [-0.0082, +0.0124] |
+| Rain, days 19-25 | -0.0092 | -0.0112 | -0.0105 |
+
+- **Temperature still beats climatology**, also on 68 newer competition weeks that no choice ever saw. Pressure and rain still do not.
+- **Rain trap:** official weekly rain has exact zeros, so dry cells get tied thresholds and the bins are not 20% each. The analogue mix then "wins" (+0.0140) only because it copies those bin shares, not because it knows the weather.
+- **Limits:** the competition weeks were scored now, after the fact, not submitted. 15 months is short. Training files end 31 August 2026.
+
+![Official data rescore](docs/figures/official_obs.png)
+
+[Numbers](results/official_obs.json) · [Details](docs/findings.md#the-same-task-with-the-official-data-30-december-2026)
+
 ## What this teaches
 
 - **Climatology is a strong baseline** this far ahead, and skill there is tiny.
@@ -72,8 +90,9 @@ One choice (the trend weight: 25%, 50% or 75%) was made on 2007-2011. 2012-2021 
 
 ## Open work
 
-- Gridded scoring is done (see above) against WeatherBench 2's ERA5. **Question for the owner:** register with AI Weather Quest to get the official observations and land mask, to re-score against them?
-- **Question for the owner:** submit forecasts? `scripts/grid_submission.py` writes the official file layout (placeholder team IDs) and passes the package's offline checks. Nothing has been submitted.
+- Registration is done and the official data are used (see above).
+- **Question for the owner:** submit forecasts? `scripts/grid_submission.py` writes the official file layout (placeholder team IDs) and passes the package's offline checks. Nothing has been submitted; submission is the owner's decision.
+- Score a "tie-aware climatology" for rain (bin shares of the 100 reference weeks); it is probably the real bar for rain.
 - Check whether the days 19-25 gain holds outside these six stations, on a newly reserved period.
 
 ## Try it

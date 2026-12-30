@@ -41,3 +41,26 @@ python scripts/grid_submission.py DATA example.nc   # format check only, nothing
 **Results.** See [findings](findings.md). Temperature: trend mix +0.0178 [0.0140, 0.0218] in both windows, analogue mix +0.0063 / +0.0057; both beat climatology. Pressure and rain: no reference beat climatology.
 
 **Failures and fixes on the way.** The first dev check (2007, temperature, days 19-25) showed the raw trend forecast at -0.037, i.e. overconfident. Before any eval year was scored, three fixed mixes with 20% (25/50/75% trend) were added, and the weight was picked on 2007-2011 only. The official `AI_WQ_create_empty_dataarray` contacts the ECMWF server for team IDs, so the submission writer rebuilds the same layout offline with placeholder IDs.
+
+## Official data rescore (30 December 2026)
+
+After registration. CPU only, no GPU, 3 processes with 1 thread each. Nothing was submitted.
+
+**Data** (outside the repo; downloaded with the official `AI-WQ-package` 3.37 and `sites-toolkit` 20261210.1, the password read inside the process only):
+- land-sea mask, competition dates file
+- training files 1986-2026 for tas, mslp, pr: 123 files, 4.9 GB (seven-day rolling means / sums labelled by their first day; the 2026 files end on 31 August 2026)
+- weekly observations for 68 Mondays, 2025-09-01 to 2026-12-14: 204 files
+- official 20-year quintile files for the same Mondays: 207 files
+
+**Commands**
+```bash
+python scripts/official_fetch.py OFFICIAL mask        # also: dates, training --years 1986-2026, obs, clim
+python scripts/official_obs.py OFFICIAL WB2_DIR --workers 3   # 4308 s -> results/official_obs.json
+python scripts/plot_official_obs.py                   # docs/figures/official_obs.png
+```
+
+**What ran.** (1) WeatherBench 2 vs official weekly fields on the 1044 eval target weeks. (2) The grid_task.py replay again, same code, years, references and year-block bootstrap, with official fields and mask; the trend mix stays at 25% (the dev years pick 25% again). 82 weeks per variable were also scored with the package's `work_out_RPSS` (largest difference 5.6e-16). (3) The real competition weeks, issues 2025-08-14 to 2026-11-26, scored with the official observations, quintile files and package scoring. Forecasts pass `check_cutoff` (13,500 input weeks checked per variable and window). Persistence and analogues need last week's field, which the training files hold only to 31 August 2026, so they cover 56 issues (to 2026-09-03). Intervals for this part resample blocks of 4 consecutive issue dates.
+
+**Checks.** Our thresholds equal the official quintile files (relative difference 2.2e-16). Official observations equal the training files for the same week (largest difference 0.00055 K for temperature). A one-day shift between the two rain sources was tested and ruled out.
+
+**Failures on the way.** The first full run was stopped (paused to save usage) and rerun unchanged. The official observation files name the fields t2m / msl / pr, not tas / mslp; fixed before scoring.
