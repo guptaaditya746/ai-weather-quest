@@ -36,6 +36,9 @@ from pathlib import Path
 import numpy as np
 from dateutil.relativedelta import relativedelta
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cutoff import check_cutoff, week_end  # noqa: E402  (Day 1 data cut-off rule of the competition)
+
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = {"days19-25": 18, "days26-32": 25}       # target week starts issue + 18 / + 25 days
 METHODS = ["uniform", "persist_hard", "persist_anom", "trend", "analogue25", "trend_a25", "trend_a50", "trend_a75"]
@@ -118,8 +121,8 @@ def forecast_one(g, issue, lead, mask):
     """All reference forecasts + the observed bins for one issue date and window."""
     target = issue + timedelta(lead)
     ref = reference_dates(target)
-    # no future data: every sample week ends before the issue date
-    assert max(ref) + timedelta(6) < issue
+    # no future data (competition rule): every sample week ends by Day 1 = issue date 00 UTC
+    check_cutoff([week_end(d) for d in ref], issue)
     S = g.at(ref)                                               # (100, lat, lon)
     q = np.quantile(S, [0.2, 0.4, 0.6, 0.8], axis=0)
     obs = g.at([target])[0]
@@ -128,7 +131,6 @@ def forecast_one(g, issue, lead, mask):
     valid = mask & (q.min(0) != q.max(0)) & np.isfinite(obs)    # dry-desert rule of the package
 
     last = issue - timedelta(7)                                 # last fully observed week: issue-7 .. issue-1
-    assert last + timedelta(6) < issue
     now = g.at([last])[0]
     S_last = g.at(reference_dates(last))
     q_last = np.quantile(S_last, [0.2, 0.4, 0.6, 0.8], axis=0)
@@ -142,7 +144,10 @@ def forecast_one(g, issue, lead, mask):
     for name in TREND_MIXES:                                    # alpha * trend + (1 - alpha) * 20%
         alpha = int(name[-2:]) / 100
         probs[name] = alpha * probs["trend"] + (1 - alpha) * 0.2
-    pred = g.at([d - timedelta(lead) - timedelta(7) for d in ref])   # each sample's own "last week"
+    pred_dates = [d - timedelta(lead) - timedelta(7) for d in ref]  # each sample's own "last week"
+    # competition rule: every other input week must also end at or before Day 1 00 UTC
+    check_cutoff([week_end(d) for d in [last] + reference_dates(last) + pred_dates], issue)
+    pred = g.at(pred_dates)
     near = np.argsort(np.abs(pred - now), axis=0, kind="stable")[:24]
     cat_s = categories(S, q)
     near_cat = np.take_along_axis(cat_s, near, 0)
@@ -153,9 +158,10 @@ def forecast_one(g, issue, lead, mask):
     return probs, onehot, valid, in_ref
 
 
-def run(data, var, years, maps):
-    g = Grid(data, var)
-    lsm = np.load(data / "land_sea_mask.npy")
+def run(data, var, years, maps, grid=None, lsm=None):
+    """grid / lsm: optional replacements (used by official_obs.py for the official data and mask)."""
+    g = Grid(data, var) if grid is None else grid
+    lsm = np.load(data / "land_sea_mask.npy") if lsm is None else lsm
     mask = lsm >= 0.5 if var in ("tas", "pr") else np.ones(lsm.shape, bool)
     w = np.cos(np.deg2rad(LAT))[:, None] * np.ones((1, 240))
     out = {}

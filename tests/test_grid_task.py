@@ -66,6 +66,21 @@ class GridTaskTests(unittest.TestCase):
         b, *_ = gt.forecast_one(FakeGrid(moved, first), issue, 18, mask)
         self.assertFalse(np.array_equal(a["persist_anom"], b["persist_anom"]))
 
+    def test_cutoff_is_enforced_in_forecast_one(self):
+        """If the reference weeks ever reached past Day 1, forecast_one must refuse (cut-off rule)."""
+        from cutoff import CutoffError
+        daily, first = self.synthetic(3)
+        issue = date(2008, 2, 28)
+        original = gt.reference_dates
+        try:
+            gt.reference_dates = lambda target: original(target)[:-1] + [issue - timedelta(6)]  # ends Day 1 + 1
+            with self.assertRaises(CutoffError):
+                gt.forecast_one(FakeGrid(daily, first), issue, 18, np.ones((3, 4), bool))
+            gt.reference_dates = lambda target: original(target)[:-1] + [issue - timedelta(7)]  # ends at Day 1 00 UTC
+            gt.forecast_one(FakeGrid(daily, first), issue, 18, np.ones((3, 4), bool))
+        finally:
+            gt.reference_dates = original
+
     def test_probabilities_valid_and_uniform_scores_zero(self):
         daily, first = self.synthetic(2)
         probs, onehot, valid, in_ref = gt.forecast_one(FakeGrid(daily, first), date(2009, 1, 1), 18,

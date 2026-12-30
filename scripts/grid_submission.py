@@ -7,6 +7,9 @@ team/model identifiers are left as placeholders. Then runs the package's offline
 (grid, quintile coordinate, 0..1 range, sum to 1). Submission itself needs the owner's
 registration and consent: see the README "Open work".
 
+The forecast comes from grid_task.forecast_one, which refuses any input that ends after Day 1
+(the issue Thursday, 00 UTC): see scripts/cutoff.py for the competition rule.
+
 Usage: python scripts/grid_submission.py DATA_DIR OUT.nc [--issue 2021-12-30 --var tas --period 1]
 (writes the trend-aware climatology for that hindcast date, as a format example)
 """
